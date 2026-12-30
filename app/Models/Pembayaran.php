@@ -22,7 +22,7 @@ class Pembayaran extends Model
 
     protected $fillable = [
         'kode', 'transaksi_id', 'tanggal', 'jenis', 'nominal', 'metode',
-        'nama_penyetor', 'bank_penyetor', 'rekening_penyetor', 'no_bukti', 'catatan', 'dibuat_oleh',
+        'nama_penyetor', 'bank_penyetor', 'rekening_penyetor', 'no_bukti', 'bukti_path', 'catatan', 'dibuat_oleh',
     ];
 
     protected $casts = [

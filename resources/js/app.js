@@ -2,6 +2,9 @@ import './bootstrap';
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
 import Chart from 'chart.js/auto';
+import { bacaBuktiPembayaran } from './ocr-bukti';
+
+window.bacaBuktiPembayaran = bacaBuktiPembayaran;
 
 // ---------- Grafik: palet hijau & netral ----------
 window.Chart = Chart;

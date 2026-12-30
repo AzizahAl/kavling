@@ -11,6 +11,7 @@ use App\Http\Controllers\KasProyekController;
 use App\Http\Controllers\KavlingController;
 use App\Http\Controllers\KonsumenController;
 use App\Http\Controllers\LeadController;
+use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\PembayaranController;
 use App\Http\Controllers\ProyekController;
 use App\Http\Controllers\RabController;
@@ -54,6 +55,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/transaksi-penjualan/baru', [TransaksiPenjualanController::class, 'create'])->name('transaksi-penjualan.create');
         Route::post('/transaksi-penjualan', [TransaksiPenjualanController::class, 'store'])->name('transaksi-penjualan.store');
         Route::post('/transaksi-penjualan/{transaksi}/pembayaran', [PembayaranController::class, 'store'])->name('pembayaran.store');
+        Route::get('/pembayaran/{pembayaran}/bukti', [PembayaranController::class, 'bukti'])->name('pembayaran.bukti');
         Route::get('/kwitansi/{pembayaran}', [PembayaranController::class, 'kwitansi'])->name('pembayaran.kwitansi');
         Route::get('/kwitansi/{pembayaran}/unduh', [PembayaranController::class, 'kwitansiUnduh'])->name('pembayaran.kwitansi.unduh');
         Route::get('/data-konsumen/cari', [KonsumenController::class, 'cari'])->name('konsumen.cari');
@@ -118,6 +120,11 @@ Route::middleware('auth')->group(function () {
         Route::delete('/kas-proyek/{kasTransaksi}', [KasProyekController::class, 'destroy'])->name('kas-proyek.destroy');
 
         Route::get('/alokasi-cashflow', [CashflowController::class, 'index'])->name('cashflow.index');
+        Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan.index');
+        Route::post('/laporan/generate', [LaporanController::class, 'generate'])->name('laporan.generate');
+        Route::get('/laporan/arsip', [LaporanController::class, 'arsip'])->name('laporan.arsip');
+        Route::get('/laporan/arsip/{laporan}', [LaporanController::class, 'show'])->name('laporan.arsip.show');
+        Route::get('/laporan/arsip/{laporan}/pdf', [LaporanController::class, 'pdf'])->name('laporan.arsip.pdf');
 
     });
 });

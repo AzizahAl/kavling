@@ -15,7 +15,7 @@ class Kavling extends Model
         'tersedia' => 'Tersedia', 'reservasi' => 'Reservasi', 'booking' => 'Booking',
         'dp' => 'DP / Angsuran', 'lunas' => 'Lunas', 'terjual' => 'Terjual',
     ];
-    /** Ketentuan tiap tipe: satu-satunya sumber ukuran & luas. Luas null = belum ditetapkan, diisi manual. */
+    /** Nilai awal ukuran & luas pada form untuk tiap tipe; pengguna masih dapat menyesuaikannya. */
     public const TIPE = [
         'Prima'         => ['ukuran' => '7 x 14', 'luas' => 98],
         'Standard'      => ['ukuran' => '7 x 10', 'luas' => 70],

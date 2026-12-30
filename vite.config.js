@@ -17,4 +17,14 @@ export default defineConfig({
             ignored: ['**/storage/framework/views/**'],
         },
     },
+    build: {
+        rollupOptions: {
+            output: {
+                // Tesseract mencari berkas bahasa dengan nama tetap: {lang}.traineddata.gz.
+                assetFileNames: (asset) => asset.name === 'eng.traineddata.gz'
+                    ? 'assets/[name][extname]'
+                    : 'assets/[name]-[hash][extname]',
+            },
+        },
+    },
 });

@@ -134,7 +134,12 @@
 </div>
 
 <div class="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
-    <x-card title="Arus Kas" class="xl:col-span-2">
+    <x-card :title="'Arus Kas ' . $tahun" class="xl:col-span-2">
+        <x-slot:actions>
+            <form method="GET" action="{{ route('dashboard') }}" class="w-28">
+                <x-select name="tahun" :options="$tahunOpsi->mapWithKeys(fn ($y) => [$y => $y . ''])" :value="$tahun" x-on:change="$el.closest('form').submit()" aria-label="Filter tahun arus kas"/>
+            </form>
+        </x-slot:actions>
         <div class="h-64"><canvas id="grafik-kas" role="img" aria-label="Grafik arus kas per bulan"></canvas></div>
     </x-card>
 
@@ -258,10 +263,10 @@
         new Chart(document.getElementById('grafik-kas'), {
             type: 'bar',
             data: {
-                labels: g.label,
+                labels: g.kas.label,
                 datasets: [
-                    { label: 'Masuk', data: g.masuk, backgroundColor: w.utama, borderRadius: 5, maxBarThickness: 22 },
-                    { label: 'Keluar', data: g.keluar, backgroundColor: w.netral, borderRadius: 5, maxBarThickness: 22 },
+                    { label: 'Masuk', data: g.kas.masuk, backgroundColor: w.utama, borderRadius: 5, maxBarThickness: 22 },
+                    { label: 'Keluar', data: g.kas.keluar, backgroundColor: w.netral, borderRadius: 5, maxBarThickness: 22 },
                 ],
             },
             options: {

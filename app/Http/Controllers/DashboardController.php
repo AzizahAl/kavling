@@ -35,7 +35,7 @@ class DashboardController extends Controller
         $anggaranRab = (float) Rab::sum('anggaran');
         $realisasiRab = (float) KasTransaksi::where('jenis', 'keluar')->whereNotNull('rab_id')->sum('nominal');
 
-        // Deret 12 bulan terakhir
+        // Deret 12 bulan terakhir untuk penjualan
         $mulai = now()->startOfMonth()->subMonths(11);
         $bulan = collect(range(0, 11))->map(fn ($i) => $mulai->copy()->addMonths($i)->format('Y-m'));
         $perBulan = fn ($q, string $kolomTgl, string $kolomNilai) => $q->where($kolomTgl, '>=', $mulai)
@@ -44,6 +44,19 @@ class DashboardController extends Controller
         $unitBulan = TransaksiPenjualan::berjalan()->where('tanggal', '>=', $mulai)->selectRaw("DATE_FORMAT(tanggal, '%Y-%m') b, COUNT(*) n")->groupBy('b')->pluck('n', 'b');
         $masukBulan = $perBulan(KasTransaksi::where('jenis', 'masuk'), 'tanggal', 'nominal');
         $keluarBulan = $perBulan(KasTransaksi::where('jenis', 'keluar'), 'tanggal', 'nominal');
+
+        // Arus kas selalu tepat Januari–Desember pada satu tahun yang dipilih.
+        $tahunOpsi = KasTransaksi::query()->selectRaw('YEAR(tanggal) tahun')->distinct()->pluck('tahun')
+            ->map(fn ($tahun) => (int) $tahun)->push(now()->year)->unique()->sortDesc()->values();
+        $tahun = (int) request('tahun', now()->year);
+        if ($tahun < 2000 || $tahun > now()->year + 1) $tahun = now()->year;
+        $awalTahun = Carbon::create($tahun, 1, 1)->startOfDay();
+        $akhirTahun = $awalTahun->copy()->endOfYear();
+        $bulanKas = collect(range(1, 12))->map(fn ($bulan) => sprintf('%04d-%02d', $tahun, $bulan));
+        $perBulanKas = fn ($q) => $q->whereBetween('tanggal', [$awalTahun, $akhirTahun])
+            ->selectRaw("DATE_FORMAT(tanggal, '%Y-%m') b, SUM(nominal) n")->groupBy('b')->pluck('n', 'b');
+        $masukKas = $perBulanKas(KasTransaksi::where('jenis', 'masuk'));
+        $keluarKas = $perBulanKas(KasTransaksi::where('jenis', 'keluar'));
 
         // Agen teratas: closing (lead) & nilai penjualan
         $totalLead = $lead->totalPerAgen();
@@ -99,7 +112,14 @@ class DashboardController extends Controller
                 'unit'   => $bulan->map(fn ($b) => (int) ($unitBulan[$b] ?? 0))->all(),
                 'masuk'  => $bulan->map(fn ($b) => (float) ($masukBulan[$b] ?? 0))->all(),
                 'keluar' => $bulan->map(fn ($b) => (float) ($keluarBulan[$b] ?? 0))->all(),
+                'kas'    => [
+                    'label'  => $bulanKas->map(fn ($b) => tanggal(Carbon::createFromFormat('Y-m', $b)->startOfMonth(), 'M'))->all(),
+                    'masuk'  => $bulanKas->map(fn ($b) => (float) ($masukKas[$b] ?? 0))->all(),
+                    'keluar' => $bulanKas->map(fn ($b) => (float) ($keluarKas[$b] ?? 0))->all(),
+                ],
             ],
+            'tahun'      => $tahun,
+            'tahunOpsi'  => $tahunOpsi,
             'transaksiTerbaru' => TransaksiPenjualan::where('status', '!=', 'menunggu')->with(['konsumen', 'kavling'])->denganRingkasan()->latest('tanggal')->latest('id')->limit(6)->get(),
             'agenTop'     => $agenTop,
             'funnel'      => ['lead' => $funnel->sum('lead'), 'prospek' => $funnel->sum('prospek'), 'closing' => $funnel->sum('closing')],

@@ -31,6 +31,7 @@ class KavlingController extends Controller
             'bloks'      => Kavling::distinct()->orderBy('blok')->pluck('blok'),
             'tahapAktif' => $harga->tahapAktif(),
             'hargaAktif' => $harga->hargaAktif(),
+            'kavlingBerikutnya' => $this->kavlingBerikutnya(),
         ]);
     }
 
@@ -77,13 +78,14 @@ class KavlingController extends Controller
         return redirect()->route('kavling.index')->with('success', "Kavling {$kavling->kode_kavling} berhasil dihapus.");
     }
 
-    /** Kode kavling dibentuk dari blok & nomor: TR-A01. Ukuran/luas dari tipe; harga & status diatur otomatis, bukan dari form. */
+    /** Kode kavling dibentuk dari blok & nomor: TR-A01. Harga & status diatur otomatis, bukan dari form. */
     private function validasi(Request $request, ?Kavling $kavling = null): array
     {
         $v = $request->validate([
             'blok'    => ['required', 'alpha', 'max:3'],
             'nomor'   => ['required', 'integer', 'min:1', 'max:99'],
             'tipe'    => ['required', Rule::in(array_keys(Kavling::TIPE))],
+            'ukuran'  => ['required', 'string', 'max:100'],
             'luas'    => ['nullable', 'numeric', 'min:1', 'max:100000'],
             'catatan' => ['nullable', 'string', 'max:500'],
             'batas_utara'   => ['nullable', 'string', 'max:150'],
@@ -91,11 +93,6 @@ class KavlingController extends Controller
             'batas_timur'   => ['nullable', 'string', 'max:150'],
             'batas_barat'   => ['nullable', 'string', 'max:150'],
         ], [], ['nomor' => 'nomor kavling']);
-
-        // Ukuran & luas mengikuti ketentuan tipe; luas diisi manual hanya bila tipenya belum menetapkan luas
-        $ketentuan = Kavling::TIPE[$v['tipe']];
-        $v['ukuran'] = $ketentuan['ukuran'];
-        $v['luas'] = $ketentuan['luas'] ?? ($v['luas'] ?? null);
 
         $blok = strtoupper($v['blok']);
         $kode = sprintf('%s-%s%02d', Pengaturan::get('prefix_kavling', 'TR'), $blok, $v['nomor']);
@@ -118,5 +115,31 @@ class KavlingController extends Controller
             'batas_timur'   => $v['batas_timur'] ?? null,
             'batas_barat'   => $v['batas_barat'] ?? null,
         ];
+    }
+
+    /** Nilai awal blok/nomor untuk form tambah; tetap dapat diganti sebelum disimpan. */
+    private function kavlingBerikutnya(): array
+    {
+        $terakhir = Kavling::latest('id')->first(['blok', 'no']);
+        if (! $terakhir) return ['blok' => 'A', 'nomor' => 1];
+
+        $nomor = (int) substr($terakhir->no, strlen($terakhir->blok));
+        if ($nomor < 99) return ['blok' => $terakhir->blok, 'nomor' => $nomor + 1];
+
+        return ['blok' => $this->blokSelanjutnya($terakhir->blok), 'nomor' => 1];
+    }
+
+    private function blokSelanjutnya(string $blok): string
+    {
+        $huruf = str_split(strtoupper($blok));
+        for ($i = count($huruf) - 1; $i >= 0; $i--) {
+            if ($huruf[$i] !== 'Z') {
+                $huruf[$i] = chr(ord($huruf[$i]) + 1);
+                return implode('', $huruf);
+            }
+            $huruf[$i] = 'A';
+        }
+
+        return 'A' . implode('', $huruf);
     }
 }
