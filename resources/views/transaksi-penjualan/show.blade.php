@@ -16,19 +16,32 @@
     $bisaBayar = ! $t->isBatal() && $t->status !== 'lunas';
     $formBayarAwal = old('_form') === 'bayar'
         ? ['id' => old('_id'), 'tanggal' => old('tanggal'), 'jenis' => old('jenis'), 'nominal' => old('nominal'), 'metode' => old('metode'), 'nama_penyetor' => old('nama_penyetor'), 'bank_penyetor' => old('bank_penyetor'), 'rekening_penyetor' => old('rekening_penyetor'), 'no_bukti' => old('no_bukti'), 'catatan' => old('catatan')]
-        : ['id' => null, 'tanggal' => now()->toDateString(), 'jenis' => $jenisAwal, 'nominal' => $saran[$jenisAwal], 'metode' => 'transfer', 'nama_penyetor' => '', 'bank_penyetor' => '', 'rekening_penyetor' => '', 'no_bukti' => '', 'catatan' => ''];
+        : ['id' => null, 'tanggal' => now()->toDateString(), 'jenis' => $jenisAwal, 'nominal' => $saran[$jenisAwal], 'metode' => 'transfer', 'nama_penyetor' => $t->konsumen->nama_lengkap, 'bank_penyetor' => '', 'rekening_penyetor' => '', 'no_bukti' => '', 'bukti_url' => null, 'catatan' => ''];
     $opsiJenis = collect(\App\Models\Pembayaran::JENIS)->reject(fn ($l, $v) => $v === 'angsuran' && ! $t->isAngsuran());
-    $dataBayar = fn ($p) => ['id' => $p->id, 'tanggal' => $p->tanggal->toDateString(), 'jenis' => $p->jenis, 'nominal' => (float) $p->nominal, 'metode' => $p->metode, 'nama_penyetor' => $p->nama_penyetor, 'bank_penyetor' => $p->bank_penyetor, 'rekening_penyetor' => $p->rekening_penyetor, 'no_bukti' => $p->no_bukti, 'catatan' => $p->catatan];
+    $dataBayar = fn ($p) => ['id' => $p->id, 'tanggal' => $p->tanggal->toDateString(), 'jenis' => $p->jenis, 'nominal' => (float) $p->nominal, 'metode' => $p->metode, 'nama_penyetor' => $p->nama_penyetor, 'bank_penyetor' => $p->bank_penyetor, 'rekening_penyetor' => $p->rekening_penyetor, 'no_bukti' => $p->no_bukti, 'bukti_url' => $p->bukti_path ? route('pembayaran.bukti', $p) : null, 'catatan' => $p->catatan];
 @endphp
 
 @section('content')
 <div x-data="{
         f: @js($formBayarAwal),
         saran: @js($saran),
+        namaKonsumen: @js($t->konsumen->nama_lengkap),
+        ocr: { proses: false, pesan: '' },
         get action() { return this.f.id ? '{{ url('transaksi-penjualan/' . $t->id . '/pembayaran') }}/' + this.f.id : '{{ route('pembayaran.store', $t) }}' },
-        baru() { this.f = { ...@js($formBayarAwal), id: null, jenis: @js($jenisAwal), nominal: this.saran[@js($jenisAwal)] }; this.sinkronUang(); this.$dispatch('open-modal', 'bayar') },
+        baru() { this.f = { ...@js($formBayarAwal), id: null, jenis: @js($jenisAwal), nominal: this.saran[@js($jenisAwal)], nama_penyetor: this.namaKonsumen }; this.$refs.bukti_transfer && (this.$refs.bukti_transfer.value = ''); this.sinkronUang(); this.$dispatch('open-modal', 'bayar') },
         ubah(p) { this.f = { ...p }; this.sinkronUang(); this.$dispatch('open-modal', 'bayar') },
         pilihJenis() { if (!this.f.id) { this.f.nominal = this.saran[this.f.jenis] || ''; this.sinkronUang() } },
+        pilihMetode() { if (this.f.metode === 'tunai') { this.f.nama_penyetor = ''; this.f.bank_penyetor = ''; this.f.rekening_penyetor = ''; this.f.no_bukti = ''; this.$refs.bukti_transfer && (this.$refs.bukti_transfer.value = ''); } },
+        async bacaBukti(event) {
+            const file = event.target.files?.[0]; if (!file) return;
+            this.ocr = { proses: true, pesan: 'Membaca informasi pada gambar…' };
+            try {
+                const hasil = await window.bacaBuktiPembayaran(file, (status, progres) => { this.ocr.pesan = `${status} ${Math.round((progres || 0) * 100)}%`; });
+                ['tanggal', 'bank_penyetor', 'no_bukti'].forEach((k) => { if (hasil[k]) this.f[k] = hasil[k]; });
+                if (hasil.nominal) { this.f.nominal = hasil.nominal; this.sinkronUang(); }
+                this.ocr = { proses: false, pesan: Object.keys(hasil).length ? 'Informasi terbaca. Periksa kembali sebelum menyimpan.' : 'Informasi belum terbaca; silakan isi manual.' };
+            } catch (error) { this.ocr = { proses: false, pesan: 'Gambar tidak dapat dibaca otomatis; silakan isi manual.' }; }
+        },
         sinkronUang() { this.$nextTick(() => this.$dispatch('set-money', { name: 'nominal', value: this.f.nominal })) },
      }">
 
@@ -135,8 +148,8 @@
                                 <tr>
                                     <td class="font-medium text-slate-900">{{ $p->kode }}</td>
                                     <td>{{ tanggal($p->tanggal) }}</td>
-                                    <td>{{ $p->label_jenis }} @if (in_array($p->jenis, ['reservasi', 'booking']))<span class="text-xs text-slate-400">di luar harga</span>@endif</td>
-                                    <td>{{ $p->label_metode }}@if ($p->no_bukti)<div class="text-xs text-slate-500">{{ $p->no_bukti }}</div>@endif</td>
+                                    <td>{{ $p->label_jenis }}</td>
+                                    <td>{{ $p->label_metode }}@if ($p->no_bukti)<div class="text-xs text-slate-500">{{ $p->no_bukti }}</div>@endif @if ($p->bukti_path)<a href="{{ route('pembayaran.bukti', $p) }}" target="_blank" class="mt-1 block text-xs text-brand-700 hover:underline">Lihat foto bukti</a>@endif</td>
                                     <td class="text-right font-medium tabular-nums">{{ rupiah($p->nominal) }}</td>
                                     <td class="text-xs text-slate-500">{{ $p->kas->kode ?? '—' }}</td>
                                     <td>@include('transaksi-penjualan._aksi-bayar')</td>
@@ -290,7 +303,7 @@
 @if ($admin || $bisaBayar)
     {{-- Popup catat / ubah pembayaran --}}
     <x-modal name="bayar" judul-js="f.id ? 'Ubah Pembayaran' : 'Catat Pembayaran'" :show="old('_form') === 'bayar' && $errors->any()">
-        <form method="POST" :action="action" class="flex min-h-0 flex-1 flex-col">
+        <form method="POST" :action="action" enctype="multipart/form-data" class="flex min-h-0 flex-1 flex-col">
             @csrf
             <template x-if="f.id"><input type="hidden" name="_method" value="PUT"></template>
             <input type="hidden" name="_form" value="bayar">
@@ -302,6 +315,14 @@
                         <div><dt class="text-slate-500">Cicilan ke-{{ $angsuran['berikutnya']->ke }}</dt><dd class="font-semibold text-slate-800 tabular-nums">{{ rupiah($angsuran['berikutnya']->sisa) }} · {{ tanggal($angsuran['berikutnya']->jatuh_tempo) }}</dd></div>
                     @endif
                 </dl>
+                <x-field label="Metode" name="metode" required><x-select name="metode" :options="\App\Models\Pembayaran::METODE_KONSUMEN" x-model="f.metode" x-on:change="pilihMetode()"/></x-field>
+                <div x-show="f.metode !== 'tunai'" x-transition class="space-y-4">
+                    <x-field label="Foto Bukti Transfer / QRIS" name="bukti_transfer" hint="JPG, PNG, atau WebP, maks. 8 MB. Informasi yang terbaca akan mengisi form otomatis.">
+                        <input type="file" name="bukti_transfer" accept="image/jpeg,image/png,image/webp" x-ref="bukti_transfer" x-on:change="bacaBukti($event)" class="form-input file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100">
+                        <p x-show="ocr.pesan" x-text="ocr.pesan" :class="ocr.proses ? 'text-brand-700' : 'text-slate-500'" class="mt-1 text-xs"></p>
+                        <a x-show="f.bukti_url" :href="f.bukti_url" target="_blank" class="mt-1 inline-block text-xs text-brand-700 hover:underline">Lihat foto bukti tersimpan</a>
+                    </x-field>
+                </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <x-field label="Jenis" name="jenis" required>
                         <x-select name="jenis" :options="$opsiJenis" x-model="f.jenis" x-on:change="pilihJenis()"/>
@@ -311,18 +332,13 @@
                     </x-field>
                 </div>
                 <x-field label="Nominal" name="nominal" required><x-money name="nominal"/></x-field>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <x-field label="Metode" name="metode" required><x-select name="metode" :options="\App\Models\Pembayaran::METODE_KONSUMEN" x-model="f.metode"/></x-field>
-                    <x-field label="No. Bukti" name="no_bukti"><x-input name="no_bukti" x-model="f.no_bukti"/></x-field>
-                </div>
-                <div class="grid gap-4 sm:grid-cols-3">
-                    <x-field label="A/N Penyetor" name="nama_penyetor"><x-input name="nama_penyetor" x-model="f.nama_penyetor"/></x-field>
-                    <x-field label="Nama Bank" name="bank_penyetor"><x-select name="bank_penyetor" :options="\App\Support\Bank::pilihan()" placeholder="Pilih bank" x-model="f.bank_penyetor"/></x-field>
-                    <x-field label="No Rek. Penyetor" name="rekening_penyetor"><x-input name="rekening_penyetor" inputmode="numeric" x-model="f.rekening_penyetor"/></x-field>
+                <div x-show="f.metode !== 'tunai'" x-transition class="space-y-4">
+                    <x-field label="A/N Penyetor" name="nama_penyetor"><x-input name="nama_penyetor" x-model="f.nama_penyetor" x-bind:disabled="f.metode === 'tunai'"/></x-field>
+                    <x-field label="No. Bukti" name="no_bukti"><x-input name="no_bukti" x-model="f.no_bukti" x-bind:disabled="f.metode === 'tunai'"/></x-field>
                 </div>
                 <x-field label="Catatan" name="catatan"><x-input name="catatan" x-model="f.catatan"/></x-field>
             </x-modal-body>
-            <x-modal-footer><button type="submit" class="btn btn-primary" x-text="f.id ? 'Simpan' : 'Simpan Pembayaran'"></button></x-modal-footer>
+            <x-modal-footer><button type="submit" class="btn btn-primary" x-bind:disabled="ocr.proses" x-text="ocr.proses ? 'Membaca bukti…' : (f.id ? 'Simpan' : 'Simpan Pembayaran')"></button></x-modal-footer>
         </form>
     </x-modal>
 

@@ -16,7 +16,7 @@
     <div class="flex min-h-dvh">
         @include('partials.sidebar')
 
-        <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex min-w-0 flex-1 flex-col lg:ml-64">
             @include('partials.topbar')
 
             <main id="konten" class="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-10 sm:px-6 lg:px-8 lg:pt-7">

@@ -243,6 +243,7 @@ class TransaksiService
                 'bank_penyetor'     => $data['bank_penyetor'] ?? null,
                 'rekening_penyetor' => $data['rekening_penyetor'] ?? null,
                 'no_bukti'    => $data['no_bukti'] ?? null,
+                'bukti_path'  => $data['bukti_path'] ?? null,
                 'catatan'     => $data['catatan'] ?? null,
                 'dibuat_oleh' => $userId,
             ]);
@@ -261,7 +262,7 @@ class TransaksiService
             $this->pastikanAktif($t, bolehLunas: true);
             $this->validasiPembayaran($t, $data, $p);
 
-            $p->update(collect($data)->only(['tanggal', 'jenis', 'nominal', 'metode', 'nama_penyetor', 'bank_penyetor', 'rekening_penyetor', 'no_bukti', 'catatan'])->all());
+            $p->update(collect($data)->only(['tanggal', 'jenis', 'nominal', 'metode', 'nama_penyetor', 'bank_penyetor', 'rekening_penyetor', 'no_bukti', 'bukti_path', 'catatan'])->all());
             $this->kas->catatPembayaran($p);
             $this->sinkron($t);
 

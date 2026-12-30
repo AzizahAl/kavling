@@ -3,7 +3,7 @@
 
 @php
     $tipeAwal = array_key_first(\App\Models\Kavling::TIPE);
-    $kosong = ['id' => null, 'blok' => '', 'nomor' => '', 'tipe' => $tipeAwal, 'ukuran' => \App\Models\Kavling::TIPE[$tipeAwal]['ukuran'], 'luas' => \App\Models\Kavling::TIPE[$tipeAwal]['luas'] ?? '', 'catatan' => '', 'batas_utara' => '', 'batas_selatan' => '', 'batas_timur' => '', 'batas_barat' => '', 'terkunci' => false];
+    $kosong = ['id' => null, 'blok' => $kavlingBerikutnya['blok'], 'nomor' => $kavlingBerikutnya['nomor'], 'tipe' => $tipeAwal, 'ukuran' => \App\Models\Kavling::TIPE[$tipeAwal]['ukuran'], 'luas' => \App\Models\Kavling::TIPE[$tipeAwal]['luas'] ?? '', 'catatan' => '', 'batas_utara' => '', 'batas_selatan' => '', 'batas_timur' => '', 'batas_barat' => '', 'terkunci' => false];
     $awal = old('_form') === 'kavling'
         ? ['id' => old('_id'), 'blok' => old('blok'), 'nomor' => old('nomor'), 'tipe' => old('tipe'), 'ukuran' => old('ukuran'), 'luas' => old('luas'), 'catatan' => old('catatan'), 'batas_utara' => old('batas_utara'), 'batas_selatan' => old('batas_selatan'), 'batas_timur' => old('batas_timur'), 'batas_barat' => old('batas_barat'), 'terkunci' => (bool) old('_terkunci')]
         : $kosong;
@@ -16,7 +16,6 @@
         kosong: @js($kosong),
         harga: {{ $hargaAktif }},
         tipe: @js(\App\Models\Kavling::TIPE),
-        get luasTetap() { return this.tipe[this.form.tipe]?.luas != null },
         pilihTipe() {
             const t = this.tipe[this.form.tipe]; if (! t) return;
             this.form.ukuran = t.ukuran;
@@ -158,10 +157,10 @@
                 </x-field>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <x-field label="Ukuran" name="ukuran">
-                        <x-input name="ukuran" x-model="form.ukuran" readonly/>
+                        <x-input name="ukuran" x-model="form.ukuran" x-bind:readonly="form.terkunci"/>
                     </x-field>
                     <x-field label="Luas (m²)" name="luas">
-                        <x-input name="luas" inputmode="decimal" x-model="form.luas" x-bind:readonly="form.terkunci || luasTetap"/>
+                        <x-input name="luas" inputmode="decimal" x-model="form.luas" x-bind:readonly="form.terkunci"/>
                     </x-field>
                 </div>
                 <dl class="space-y-1 rounded-kontrol bg-slate-50 px-4 py-3 text-sm" x-show="!form.terkunci">

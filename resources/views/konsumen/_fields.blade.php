@@ -20,9 +20,11 @@
         <x-textarea :name="$p . 'alamat'" :value="$k?->alamat" rows="2"/>
     </x-field>
     @if (empty($ringkas))
-        <x-field label="Label" :name="$p . 'label'" hint="Mis. Prioritas">
-            <x-input :name="$p . 'label'" :value="$k?->label"/>
-        </x-field>
+        @if ($k)
+            <x-field label="Label" :name="$p . 'label'" hint="Mis. Prioritas">
+                <x-input :name="$p . 'label'" :value="$k?->label"/>
+            </x-field>
+        @endif
         <x-field label="Catatan" :name="$p . 'catatan'">
             <x-input :name="$p . 'catatan'" :value="$k?->catatan"/>
         </x-field>
