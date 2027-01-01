@@ -9,6 +9,16 @@
 @endphp
 
 @section('content')
+<style>
+    .tabel-skema { border-collapse: collapse; }
+    .tabel-skema th { font-weight: 700 !important; }
+    .tabel-skema th, .tabel-skema td { border: 0 !important; border-bottom: 1px solid #cbd5e1 !important; }
+    .tabel-skema td { vertical-align: middle; }
+    .status-skema { font-weight: 600; white-space: nowrap; }
+    .status-aktif { color: #15803d; }
+    .status-terlewati { color: #b91c1c; }
+    .status-menunggu { color: #b7860b; }
+</style>
 <div x-data="{
         f: @js($awal), kosong: @js($kosong), status: '',
         get action() { return this.f.id ? '{{ url('skema-harga') }}/' + this.f.id : '{{ route('skema-harga.store') }}' },
@@ -38,7 +48,7 @@
         <x-empty-state title="Belum ada tahap harga" message="Tambah skema agar kavling memiliki harga."/>
     @else
         <div class="table-wrap">
-            <table class="table">
+            <table class="table tabel-skema">
                 <thead><tr><th>Tahap</th><th>Unit Bertransaksi</th><th class="text-right">Harga/m²</th><th class="text-right">Transaksi</th><th>Status</th><th class="w-px"></th></tr></thead>
                 <tbody>
                     @foreach ($tahap as $i => $t)
@@ -53,9 +63,9 @@
                             <td class="text-right font-medium tabular-nums">{{ rupiah($t->harga_per_m2) }}</td>
                             <td class="text-right tabular-nums">{{ $perTahap[$t->id] ?? 0 }}</td>
                             <td>
-                                @if ($st === 'aktif')<x-badge status="aktif"/>
-                                @elseif ($st === 'terlewati')<x-badge status="menunggu" label="Terlewati"/>
-                                @else<x-badge status="menunggu"/>@endif
+                                @if ($st === 'aktif')<span class="status-skema status-aktif">Aktif</span>
+                                @elseif ($st === 'terlewati')<span class="status-skema status-terlewati">Terlewati</span>
+                                @else<span class="status-skema status-menunggu">Menunggu</span>@endif
                             </td>
                             <td>
                                 <div class="flex justify-end gap-0.5">

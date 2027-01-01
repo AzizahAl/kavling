@@ -12,6 +12,10 @@
 @endphp
 
 @section('content')
+<style>
+    .tabel-agen { border-collapse: collapse; }
+    .tabel-agen th, .tabel-agen td { border-bottom: 1px solid #cbd5e1 !important; }
+</style>
 <div x-data="{ a: @js($awal), kosong: @js($kosong), get aksiAgen() { return this.a.id ? '{{ url('data-agen') }}/' + this.a.id : '{{ route('agen.store') }}' } }">
 
 @include('agen._navigasi')
@@ -66,7 +70,7 @@
     @else
         {{-- Laptop & tablet: tabel --}}
         <div class="table-wrap max-md:hidden">
-            <table class="table">
+            <table class="table tabel-agen">
                 <thead>
                     <tr>
                         <th>Kode Agen</th><th>Nama Agen</th><th>No HP</th>

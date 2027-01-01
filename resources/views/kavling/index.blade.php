@@ -8,9 +8,30 @@
         ? ['id' => old('_id'), 'blok' => old('blok'), 'nomor' => old('nomor'), 'tipe' => old('tipe'), 'ukuran' => old('ukuran'), 'luas' => old('luas'), 'catatan' => old('catatan'), 'batas_utara' => old('batas_utara'), 'batas_selatan' => old('batas_selatan'), 'batas_timur' => old('batas_timur'), 'batas_barat' => old('batas_barat'), 'terkunci' => (bool) old('_terkunci')]
         : $kosong;
     $labelStatus = fn ($s) => \App\Models\Kavling::LABEL_STATUS[$s] ?? $s;
+
+    $warnaStatus = fn ($label) => match (true) {
+        str_contains(strtolower($label), 'terjual') => 'status-terjual',
+        str_contains(strtolower($label), 'booking') => 'status-booking',
+        str_contains(strtolower($label), 'tersedia') => 'status-tersedia',
+        str_contains(strtolower($label), 'reserv') => 'status-reservasi',
+        default => 'status-lain',
+    };
 @endphp
 
 @section('content')
+<style>
+    .tabel-kavling { border-collapse: collapse; }
+    .tabel-kavling th { font-weight: 700 !important; }
+    .tabel-kavling th, .tabel-kavling td { border: 0 !important; border-bottom: 1px solid #cbd5e1 !important; }
+    .tabel-kavling td { vertical-align: middle; }
+    .daftar-kavling > li + li { border-top: 1px solid #cbd5e1 !important; }
+    .status-kavling { font-weight: 600; white-space: nowrap; }
+    .status-terjual { color: #000; }
+    .status-booking { color: #b7860b; }
+    .status-tersedia { color: #15803d; }
+    .status-reservasi { color: #1d4ed8; }
+    .status-lain { color: #475569; }
+</style>
 <div x-data="{
         form: @js($awal),
         kosong: @js($kosong),
@@ -55,7 +76,7 @@
         @else
             {{-- Laptop & tablet: tabel --}}
             <div class="table-wrap max-md:hidden">
-                <table class="table">
+                <table class="table tabel-kavling">
                     <thead>
                         <tr><th>Kode</th><th>Tipe</th><th class="text-right">Luas</th><th class="text-right">Harga/m²</th><th class="text-right">Harga Jual</th><th>Status</th><th>Pembeli</th><th class="w-px"></th></tr>
                     </thead>
@@ -76,7 +97,7 @@
                                         @if ($t)<span x-data x-tip="'Harga terkunci di transaksi'" tabindex="0"><x-icon name="lock" class="size-3.5 text-slate-400"/></span>@endif</span>
                                 </td>
                                 <td class="text-right font-medium text-slate-900 tabular-nums">{{ $hargaJual ? rupiah($hargaJual) : 'Menunggu luas' }}</td>
-                                <td><x-badge :status="$k->status" :label="$k->label_status"/></td>
+                                <td><span class="status-kavling {{ $warnaStatus($k->label_status) }}">{{ $k->label_status }}</span></td>
                                 <td>
                                     @if ($t)
                                         <a href="{{ route('transaksi-penjualan.show', $t) }}" class="group">
@@ -100,7 +121,7 @@
             </div>
 
             {{-- HP: kartu --}}
-            <ul class="divide-y divide-slate-100 md:hidden">
+            <ul class="daftar-kavling divide-y md:hidden">
                 @foreach ($kavlings as $k)
                     @php
                         $t = $k->transaksiAktif;
@@ -111,7 +132,7 @@
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
                                 <span class="font-semibold text-slate-900">{{ $k->kode_kavling }}</span>
-                                <x-badge :status="$k->status" :label="$k->label_status"/>
+                                <span class="status-kavling {{ $warnaStatus($k->label_status) }}">{{ $k->label_status }}</span>
                             </div>
                             <p class="mt-0.5 text-xs text-slate-500">{{ $k->tipe }} · {{ $k->luas ? angka($k->luas) . ' m²' : 'luas belum final' }}</p>
                             <p class="mt-1 text-sm font-medium text-slate-900 tabular-nums">{{ $hargaJual ? rupiah($hargaJual) : 'Menunggu luas' }}</p>
