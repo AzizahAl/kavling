@@ -18,14 +18,27 @@
 @endphp
 
 @section('content')
+<style>
+    /* Lebar tabel tidak ikut melebarkan halaman; hanya tabel yang digeser ke samping */
+    .bungkus-transaksi { overflow-x: auto; max-width: 100%; contain: inline-size; }
+    .tabel-transaksi { border-collapse: collapse; }
+    .tabel-transaksi th, .tabel-transaksi td { border-bottom: 1px solid #cbd5e1 !important; }
+    .status-transaksi { font-weight: 600; white-space: nowrap; }
+    .status-menunggu, .status-booking { color: #b7860b; }
+    .status-reservasi { color: #1d4ed8; }
+    .status-dp { color: #7e22ce; }
+    .status-angsuran { color: #0f766e; }
+    .status-lunas { color: #15803d; }
+    .status-batal { color: #b91c1c; }
+</style>
 <x-page-header title="Transaksi Penjualan" subtitle="Total bayar & sisa dihitung dari pembayaran." :breadcrumbs="['Penjualan' => null, 'Transaksi Penjualan' => null]">
     <x-slot:actions>
         <x-button icon="plus" :href="route('transaksi-penjualan.create')">Tambah Transaksi</x-button>
     </x-slot:actions>
 </x-page-header>
 
-{{-- Kartu ringkas: 8 kolom di laptop, 4 di tablet, 2 di HP. Tidak termasuk transaksi menunggu pembayaran & batal. --}}
-<div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+{{-- Kartu ringkas: 4 kolom (2 baris) di laptop & tablet, 2 kolom di HP. Tidak termasuk transaksi menunggu pembayaran & batal. --}}
+<div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
     @foreach ($kartu as [$label, $nilai, $singkat, $warna])
         <div class="min-w-0 rounded-kartu border border-slate-200 bg-white px-3 py-2.5">
             <p class="truncate text-[11px] font-medium text-slate-500">{{ $label }}</p>
@@ -62,7 +75,7 @@
     {{-- Filter satu baris: terkirim otomatis saat pilihan berubah, pencarian dengan Enter --}}
     <form method="GET" action="{{ route('transaksi-penjualan.index') }}" role="search"
           x-on:change="if ($event.target.type !== 'search') $el.requestSubmit()"
-          class="grid grid-cols-2 gap-2 border-b border-slate-100 p-3 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center xl:flex-nowrap">
+          class="grid grid-cols-2 gap-2 border-b border-slate-100 p-3 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
         <div class="relative col-span-2 min-w-0 sm:col-span-3 lg:w-56 lg:flex-none xl:w-60">
             <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"/>
             <input type="search" name="cari" value="{{ request('cari') }}" placeholder="Cari ID, konsumen, kavling…" class="form-input pl-9" enterkeyhint="search" aria-label="Cari transaksi">
@@ -85,8 +98,8 @@
         </x-empty-state>
     @else
         {{-- Sel dua baris agar muat di laptop; di HP tabel digulir di dalam wadahnya --}}
-        <div class="table-wrap">
-            <table class="table min-w-[60rem] [&_td]:px-3 [&_th]:px-3">
+        <div class="table-wrap bungkus-transaksi">
+            <table class="table tabel-transaksi min-w-[60rem] [&_td]:px-3 [&_th]:px-3">
                 <thead>
                     <tr>
                         <th>ID Transaksi</th><th>Konsumen</th><th>Kavling</th><th>Agen</th><th>Status</th><th>Metode</th>
@@ -106,7 +119,10 @@
                             </td>
                             <td class="font-medium text-slate-900">{{ $t->kavling->kode_kavling }}</td>
                             <td class="max-w-36"><span class="block truncate" title="{{ $t->agen->nama_agen ?? '' }}">{{ $t->agen->nama_agen ?? '—' }}</span></td>
-                            <td><x-status-bayar :t="$t"/></td>
+                            <td>
+                                @php $st = $t->status instanceof \BackedEnum ? $t->status->value : $t->status; @endphp
+                                <span class="status-transaksi status-{{ $st }}">{{ $labelStatus[$st] ?? ucfirst($st) }}</span>
+                            </td>
                             <td>
                                 {{ $t->isAngsuran() ? 'Angsuran' : 'Cash' }}
                                 <div class="text-xs text-slate-500">{{ $t->isAngsuran() ? $t->tenor . ' bulan' : '—' }}</div>

@@ -2,6 +2,11 @@
 @section('title', $konsumen->nama_lengkap)
 
 @section('content')
+<style>
+    .kartu-tebal { border: 2px solid #cbd5e1 !important; }
+    .tabel-riwayat { border-collapse: collapse; }
+    .tabel-riwayat th, .tabel-riwayat td { border-bottom: 1px solid #cbd5e1 !important; }
+</style>
 @php
     $dokAwal = old('_dok_id')
         ? collect(array_keys(\App\Models\ChecklistLegal::ITEM))->flatMap(fn ($i) => [$i . '_status' => old($i . '_status'), $i . '_tanggal' => old($i . '_tanggal')])
@@ -21,7 +26,7 @@
 </x-page-header>
 
 <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-    <x-card title="Identitas">
+    <x-card title="Identitas" class="kartu-tebal">
         <dl class="space-y-3 text-sm">
             @foreach ([['NIK', $konsumen->nik], ['No. HP', $konsumen->no_hp], ['Email', $konsumen->email], ['Pekerjaan', $konsumen->pekerjaan], ['Alamat', $konsumen->alamat], ['Catatan', $konsumen->catatan]] as [$l, $v])
                 <div>
@@ -34,7 +39,7 @@
 
     <div class="min-w-0 space-y-5 lg:col-span-2">
         @forelse ($konsumen->transaksis as $t)
-            <x-card>
+            <x-card class="kartu-tebal">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
@@ -68,7 +73,7 @@
                 @endunless
             </x-card>
         @empty
-            <x-card>
+            <x-card class="kartu-tebal">
                 <x-empty-state title="Belum ada transaksi">
                     <x-button icon="plus" :href="route('transaksi-penjualan.create', ['konsumen' => $konsumen->id])">Transaksi Baru</x-button>
                 </x-empty-state>
@@ -77,9 +82,9 @@
 
         @php $semuaBayar = $konsumen->transaksis->flatMap(fn ($t) => $t->pembayarans->each->setRelation('transaksi', $t))->sortByDesc('tanggal'); @endphp
         @if ($semuaBayar->isNotEmpty())
-            <x-card title="Riwayat Pembayaran" :padding="false">
+            <x-card title="Riwayat Pembayaran" :padding="false" class="kartu-tebal">
                 <div class="table-wrap">
-                    <table class="table">
+                    <table class="table tabel-riwayat">
                         <thead><tr><th>No. Kwitansi</th><th>Tanggal</th><th>Kavling</th><th>Jenis</th><th class="text-right">Nominal</th><th class="w-px"></th></tr></thead>
                         <tbody>
                             @foreach ($semuaBayar as $p)

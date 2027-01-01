@@ -1,6 +1,7 @@
 @php
     // Menu per peran. Item: [label, route, ikon, pola route aktif, parameter route].
     // Menu yang route-nya tidak ada otomatis disembunyikan.
+    // Sub menu (opsional): [label, route, pola route aktif].
     $pengguna = auth()->user();
     $menu = $pengguna?->isAgen() ? [
         [null, [
@@ -33,8 +34,11 @@
             ['Alokasi Cashflow', 'cashflow.index', 'cashflow', 'cashflow.*'],
         ]],
         [null, [
-            ['Generate Laporan', 'laporan.index', 'file-text', 'laporan.index'],
-            ['Arsip Laporan', 'laporan.arsip', 'archive', 'laporan.arsip*'],
+            // Menu dengan sub menu: isi 'anak' di posisi ke-6
+            ['Laporan', 'laporan.index', 'document', 'laporan.*', null, [
+                ['Buat Laporan', 'laporan.index', 'laporan.index'],
+                ['Arsip Laporan', 'laporan.arsip', 'laporan.arsip*'],
+            ]],
         ]],
     ];
 @endphp
@@ -58,7 +62,7 @@
         </button>
     </div>
 
-    <nav class="flex-1 overflow-hidden px-2 py-1 text-xs">
+    <nav class="min-h-0 flex-1 overflow-y-auto px-2 py-1 text-xs">
         @foreach ($menu as [$grup, $items])
             @php $items = array_filter($items, fn ($i) => Route::has($i[1])); @endphp
             @continue(empty($items))
@@ -71,17 +75,48 @@
                         [$label, $route, $icon, $pola] = $item;
                         $aktif = request()->routeIs(...(array) $pola);
                     @endphp
-                    <li>
-                        <a href="{{ route($route, $item[4] ?? null) }}" @if ($aktif) aria-current="page" @endif
-                           @class([
-                               'relative flex h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150',
-                               'bg-white/15 font-medium text-white before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-brand-200' => $aktif,
-                               'text-brand-50/85 hover:bg-white/10 hover:text-white' => ! $aktif,
-                           ])>
-                            <x-icon :name="$icon" @class(['size-4', 'opacity-80' => ! $aktif])/>
-                            {{ $label }}
-                        </a>
-                    </li>
+                    @if (! empty($item[5]))
+                        <li x-data="{ buka: @js($aktif) }">
+                            <button type="button" x-on:click="buka = ! buka" :aria-expanded="buka"
+                                    @class([
+                                        'flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors duration-150',
+                                        'font-medium text-white' => $aktif,
+                                        'text-brand-50/85 hover:bg-white/10 hover:text-white' => ! $aktif,
+                                    ])>
+                                <x-icon :name="$icon" @class(['size-4', 'opacity-80' => ! $aktif])/>
+                                <span class="flex-1">{{ $label }}</span>
+                                <span class="inline-flex transition-transform duration-150" :style="buka ? 'transform: rotate(90deg)' : ''">
+                                    <x-icon name="chevron-right" class="size-3.5 opacity-80"/>
+                                </span>
+                            </button>
+                            <ul x-show="buka" x-cloak class="mt-0.5 ml-4 space-y-0.5 border-l border-white/20 pl-2">
+                                @foreach ($item[5] as [$subLabel, $subRoute, $subPola])
+                                    @continue(! Route::has($subRoute))
+                                    @php $subAktif = request()->routeIs($subPola); @endphp
+                                    <li>
+                                        <a href="{{ route($subRoute) }}" @if ($subAktif) aria-current="page" @endif
+                                           @class([
+                                               'flex h-8 items-center rounded-lg px-3 transition-colors duration-150',
+                                               'bg-white/15 font-medium text-white' => $subAktif,
+                                               'text-brand-50/85 hover:bg-white/10 hover:text-white' => ! $subAktif,
+                                           ])>{{ $subLabel }}</a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </li>
+                    @else
+                        <li>
+                            <a href="{{ route($route, $item[4] ?? null) }}" @if ($aktif) aria-current="page" @endif
+                               @class([
+                                   'relative flex h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150',
+                                   'bg-white/15 font-medium text-white before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-brand-200' => $aktif,
+                                   'text-brand-50/85 hover:bg-white/10 hover:text-white' => ! $aktif,
+                               ])>
+                                <x-icon :name="$icon" @class(['size-4', 'opacity-80' => ! $aktif])/>
+                                {{ $label }}
+                            </a>
+                        </li>
+                    @endif
                 @endforeach
             </ul>
         @endforeach

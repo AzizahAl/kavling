@@ -22,6 +22,9 @@
 @endphp
 
 @section('content')
+<style>
+    .tabel-detail th, .tabel-detail td { border-bottom: 1px solid #cbd5e1 !important; }
+</style>
 <div x-data="{
         f: @js($formBayarAwal),
         saran: @js($saran),
@@ -85,7 +88,7 @@
             <p>Alasan: {{ $t->alasan_batal }}</p>
             @if ($pb)
                 <div class="table-wrap rounded-kontrol border border-red-200 bg-white text-slate-700">
-                    <table class="table">
+                    <table class="table tabel-detail">
                         <thead><tr><th>Jenis uang</th><th class="text-right">Dibayar</th><th class="text-right">Potongan</th><th class="text-right">Dikembalikan</th></tr></thead>
                         <tbody>
                             <tr><td>Reservasi</td><td class="text-right tabular-nums">{{ rupiah($pb->reservasi_dibayar) }}</td><td class="text-right tabular-nums">—</td><td class="text-right tabular-nums">{{ rupiah($pb->reservasi_refund) }}</td></tr>
@@ -141,7 +144,7 @@
                 </x-empty-state>
             @else
                 <div class="table-wrap max-md:hidden">
-                    <table class="table">
+                    <table class="table tabel-detail">
                         <thead><tr><th>No. Kwitansi</th><th>Tanggal</th><th>Jenis</th><th>Metode</th><th class="text-right">Nominal</th><th>Kas</th><th class="w-px"></th></tr></thead>
                         <tbody>
                             @foreach ($t->pembayarans as $p)
@@ -177,7 +180,7 @@
         @if ($t->isAngsuran() && $jadwal->isNotEmpty())
             <x-card title="Jadwal Angsuran" :subtitle="$angsuran['cicilan_lunas'] . ' dari ' . $jadwal->count() . ' lunas · ' . rupiah($cicilan) . '/bulan'" :padding="false">
                 <div class="table-wrap max-h-[480px] overflow-y-auto">
-                    <table class="table">
+                    <table class="table tabel-detail">
                         <thead class="sticky top-0 z-[1]"><tr><th>Ke</th><th>Jatuh Tempo</th><th class="text-right">Cicilan</th><th class="text-right">Terbayar</th><th class="text-right">Sisa</th><th>Status</th></tr></thead>
                         <tbody>
                             @foreach ($jadwal as $j)
@@ -366,7 +369,7 @@
                 <x-modal-body>
                     <div class="overflow-hidden rounded-kontrol border border-slate-200">
                         <div class="table-wrap">
-                            <table class="table">
+                            <table class="table tabel-detail">
                                 <thead><tr><th>Jenis uang</th><th class="text-right">Dibayar</th><th class="text-right">Potongan</th><th class="text-right">Dikembalikan</th></tr></thead>
                                 <tbody>
                                     <tr>

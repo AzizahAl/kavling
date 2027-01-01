@@ -28,11 +28,23 @@
 @endphp
 
 @section('content')
+<style>
+    .tabel-konsumen { border-collapse: collapse; }
+    .tabel-konsumen th, .tabel-konsumen td { border-bottom: 1px solid #cbd5e1 !important; }
+    .status-teks { font-weight: 600; white-space: nowrap; }
+    .status-menunggu, .status-booking, .status-sebagian, .status-proses { color: #b7860b; }
+    .status-reservasi { color: #1d4ed8; }
+    .status-dp { color: #7e22ce; }
+    .status-angsuran { color: #0f766e; }
+    .status-lunas, .status-terbayar, .status-selesai { color: #15803d; }
+    .status-batal { color: #b91c1c; }
+    .status-belum { color: #64748b; }
+</style>
 <div x-data="{ dok: @js($dokAwal), ubahDokumen(d) { this.dok = { ...d }; this.$dispatch('open-modal', 'dokumen') } }">
 <x-page-header title="Data Konsumen" subtitle="Identitas pembeli. Status, pembayaran, dan dokumen dibaca dari transaksi." :breadcrumbs="['Penjualan' => null, 'Data Konsumen' => null]"/>
 
-{{-- Kartu ringkas (sama dengan Transaksi Penjualan): 8 kolom di laptop, 4 di tablet, 2 di HP. Tanpa transaksi menunggu & batal. --}}
-<div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+{{-- Kartu ringkas (sama dengan Transaksi Penjualan): 4 kolom (2 baris) di laptop & tablet, 2 kolom di HP. Tanpa transaksi menunggu & batal. --}}
+<div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
     @foreach ($kartu as [$label, $nilai, $singkat, $warna])
         <div class="min-w-0 rounded-kartu border border-slate-200 bg-white px-3 py-2.5">
             <p class="truncate text-[11px] font-medium text-slate-500" title="{{ $label }}">{{ $label }}</p>
@@ -71,7 +83,7 @@
     @else
         {{-- Sel dua baris agar muat di laptop; di HP tabel digulir di dalam wadahnya --}}
         <div class="table-wrap">
-            <table class="table min-w-[60rem] [&_td]:px-2.5 [&_th]:px-2.5">
+            <table class="table tabel-konsumen min-w-[60rem] [&_td]:px-2.5 [&_th]:px-2.5">
                 <thead>
                     <tr>
                         <th>ID Konsumen / Nama</th><th>Kavling</th><th>Tanggal Masuk</th><th>Status / Agen</th>
@@ -101,29 +113,31 @@
                             <td class="text-slate-600">{{ tanggal($k->created_at) }}</td>
                             <td class="max-w-48 whitespace-normal">
                                 @if ($t)
-                                    <x-status-bayar :t="$t" class="max-w-full"/>
+                                    @php $st = $t->status instanceof \BackedEnum ? $t->status->value : $t->status; @endphp
+                                    <span class="status-teks status-{{ $st }}">{{ $labelStatus[$st] ?? ucfirst($st) }}</span>
                                     <div class="mt-0.5 truncate text-xs text-slate-500">{{ $t->agen->nama_agen ?? 'Tanpa agen' }}</div>
                                 @else
-                                    <x-badge status="belum" label="Belum Transaksi" warna="abu"/>
+                                    <span class="status-teks status-belum">Belum Transaksi</span>
                                     <div class="mt-0.5 text-xs text-slate-400">—</div>
                                 @endif
                             </td>
                             <td>
                                 @if ($t)
-                                    <x-badge :status="$resStatus[0]" :label="$resStatus[1]" :warna="$resStatus[2]" :ikon="$resStatus[3]"/>
+                                    <span class="status-teks status-{{ $resStatus[0] }}">{{ $resStatus[1] }}</span>
                                     <div class="mt-0.5 text-xs text-slate-500 tabular-nums">{{ rupiah($resBayar) }}</div>
                                 @else {!! $strip !!} @endif
                             </td>
                             <td>
                                 @if ($t)
-                                    <x-badge :status="$c?->spk_status ?? 'belum'"/>
+                                    <span class="status-teks status-{{ $c?->spk_status ?? 'belum' }}">{{ $opsiDok[$c?->spk_status ?? 'belum'] ?? ucfirst($c->spk_status) }}</span>
                                     <div class="mt-0.5 text-xs text-slate-500 tabular-nums">{{ rupiah($t->terbayarJenis('booking')) }}</div>
                                 @else {!! $strip !!} @endif
                             </td>
                             @foreach (['ppjb', 'ajb'] as $item)
                                 <td>
                                     @if ($t)
-                                        <x-badge :status="$c?->{$item . '_status'} ?? 'belum'"/>
+                                        @php $stDok = $c?->{$item . '_status'} ?? 'belum'; @endphp
+                                        <span class="status-teks status-{{ $stDok }}">{{ $opsiDok[$stDok] ?? ucfirst($stDok) }}</span>
                                         @if ($c?->{$item . '_tanggal'})<div class="mt-0.5 text-xs text-slate-500">{{ tanggal($c->{$item . '_tanggal'}) }}</div>@endif
                                     @else {!! $strip !!} @endif
                                 </td>
