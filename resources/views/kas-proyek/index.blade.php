@@ -16,9 +16,9 @@
 
 @section('content')
 <div x-data="{
-        f: @js($awal), kosong: @js($kosong), opsi: @js($opsiKategori),
+        f: @js($awal), kosong: @js($kosong), kategoriPerJenis: @js($opsiKategori),
         get action() { return this.f.id ? '{{ url('kas-proyek') }}/' + this.f.id : '{{ route('kas-proyek.store') }}' },
-        get opsiKategori() { return this.opsi[this.f.jenis] ?? [] },
+        get opsiKategori() { return this.kategoriPerJenis[this.f.jenis] ?? [] },
         buka(data) { this.f = { ...data }; this.$dispatch('open-modal', 'kas'); this.$nextTick(() => this.$dispatch('set-money', { name: 'nominal', value: this.f.nominal })) },
         gantiJenis(j) { if (this.f.id) return; this.f.jenis = j; if (! this.opsiKategori.some(o => o.v === this.f.kategori)) this.f.kategori = '' },
      }">

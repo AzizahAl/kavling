@@ -49,9 +49,9 @@
 
 <aside class="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] -translate-x-full flex-col bg-brand-800 text-white transition-transform duration-250 ease-[var(--ease-halus)] lg:inset-y-4 lg:w-64 lg:translate-x-0"
        :class="sidebar ? 'translate-x-0 shadow-popup' : '-translate-x-full lg:translate-x-0'" aria-label="Menu utama">
-    <div class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4">
+    <div class="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4">
         <a href="{{ route('beranda') }}" class="flex min-w-0 items-center gap-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-bold text-brand-700">TR</span>
+            <img src="{{ asset('img/logo-tectona.png') }}" alt="" width="40" height="40" class="size-10 shrink-0 rounded-lg object-cover ring-1 ring-white/20">
             <span class="min-w-0 leading-tight">
                 <span class="block truncate text-sm font-semibold">{{ $namaProyek ?? 'Tectona Residen' }}</span>
                 <span class="block text-[11px] text-brand-200">Manajemen Proyek</span>

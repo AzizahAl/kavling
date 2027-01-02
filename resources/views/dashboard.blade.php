@@ -5,7 +5,8 @@
     // Warna status kavling sama dengan badge (Status.php)
     $warnaStatus = collect(\App\Models\Kavling::STATUS)->mapWithKeys(fn ($s) => [$s => ['tersedia' => '#14b8a6', 'reservasi' => '#38bdf8', 'booking' => '#f59e0b', 'dp' => '#8b5cf6', 'lunas' => '#2e8b62', 'terjual' => '#334155'][$s] ?? '#94a3b8'])->all();
     $persenRab = $stats['anggaran_rab'] > 0 ? $stats['realisasi_rab'] / $stats['anggaran_rab'] * 100 : 0;
-    $persenBayar = $stats['nilai_jual'] > 0 ? $stats['pokok'] / $stats['nilai_jual'] * 100 : 0;
+    $persenBayar = $stats['nilai_kumulatif'] > 0 ? $stats['pokok'] / $stats['nilai_kumulatif'] * 100 : 0;
+    $tahunLalu = $tahun !== now()->year;
     $labelStatus = fn ($s) => \App\Models\Kavling::LABEL_STATUS[$s] ?? $s;
 @endphp
 
@@ -13,6 +14,9 @@
 <x-page-header :title="'Halo' . (auth()->user() ? ', ' . strtok(auth()->user()->name, ' ') : '')"
                :subtitle="\App\Services\Pengaturan::get('nama_proyek') . ' · ' . tanggal(now(), 'j F Y')">
     <x-slot:actions>
+        <form method="GET" action="{{ route('dashboard') }}" class="w-28" x-data>
+            <x-select name="tahun" :options="$tahunOpsi->mapWithKeys(fn ($y) => [$y => $y . ''])" :value="$tahun" x-on:change="$el.closest('form').submit()" aria-label="Filter tahun dashboard"/>
+        </form>
         <x-button variant="secondary" icon="funnel" :href="route('lead.index')">Lead Harian</x-button>
         <x-button icon="plus" :href="route('transaksi-penjualan.create')">Transaksi Baru</x-button>
     </x-slot:actions>
@@ -21,7 +25,7 @@
 <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
     <x-stat-card label="Harga Aktif/m²" :value="rupiah($stats['harga_aktif'])" tone="utama" icon="tag"
                  :hint="'Tahap ' . $stats['tahap'] . '/' . $stats['jumlah_tahap'] . ($stats['menuju_naik'] !== null ? ' · naik ' . $stats['menuju_naik'] . ' unit lagi' : '')"/>
-    <x-stat-card label="Penjualan" :value="rupiah($stats['nilai_jual'])" :singkat="rupiah_singkat($stats['nilai_jual'])" :hint="$stats['transaksi'] . ' transaksi aktif'" icon="cart" :href="route('transaksi-penjualan.index')"/>
+    <x-stat-card label="Penjualan" :value="rupiah($stats['nilai_jual'])" :singkat="rupiah_singkat($stats['nilai_jual'])" :hint="$stats['transaksi'] . ' transaksi di ' . $tahun" icon="cart" :href="route('transaksi-penjualan.index')"/>
     <x-stat-card label="Piutang" :value="rupiah($stats['piutang'])" :singkat="rupiah_singkat($stats['piutang'])" :hint="angka($persenBayar, 1) . '% terbayar'" icon="calendar" :href="route('angsuran.index')">
         <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-brand-500" style="width: {{ min(100, $persenBayar) }}%"></div></div>
     </x-stat-card>
@@ -67,7 +71,7 @@
         </div>
     </x-card>
 
-    <x-card title="Penjualan 12 Bulan" class="xl:col-span-2">
+    <x-card :title="'Penjualan ' . $tahun" class="xl:col-span-2">
         <div class="h-64"><canvas id="grafik-jual" role="img" aria-label="Grafik penjualan per bulan"></canvas></div>
     </x-card>
 </div>
@@ -76,24 +80,23 @@
     <x-card title="Transaksi Terbaru" :padding="false" class="xl:col-span-2">
         <x-slot:actions><a href="{{ route('transaksi-penjualan.index') }}" class="tautan text-sm">Semua</a></x-slot:actions>
         @if ($transaksiTerbaru->isEmpty())
-            <x-empty-state title="Belum ada transaksi">
+            <x-empty-state :title="'Belum ada transaksi di ' . $tahun">
                 <x-button icon="plus" :href="route('transaksi-penjualan.create')">Transaksi Baru</x-button>
             </x-empty-state>
         @else
             <ul class="divide-y divide-slate-100">
                 @foreach ($transaksiTerbaru as $t)
                     <li>
-                        <a href="{{ route('transaksi-penjualan.show', $t) }}" class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 sm:px-5">
+                        <a href="{{ route('transaksi-penjualan.show', $t) }}" class="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 sm:gap-4 sm:px-5">
                             <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">{{ $t->kavling->no }}</span>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-sm font-medium text-slate-900">{{ $t->konsumen->nama_lengkap }}</p>
-                                <p class="text-xs text-slate-500">{{ $t->kode_transaksi }} · {{ tanggal($t->tanggal) }}</p>
+                                <p class="truncate text-xs text-slate-500">{{ tanggal($t->tanggal) }}@if ($t->persenLunas() > 0) · {{ angka($t->persenLunas()) }}% terbayar @endif</p>
                             </div>
-                            <div class="hidden text-right sm:block">
-                                <p class="text-sm font-medium text-slate-900 tabular-nums">{{ rupiah($t->nilai_jual) }}</p>
-                                <p class="text-xs text-slate-500 tabular-nums">{{ angka($t->persenLunas()) }}% terbayar</p>
+                            <p class="hidden w-32 shrink-0 text-right text-sm font-semibold text-slate-900 tabular-nums sm:block">{{ rupiah($t->nilai_jual) }}</p>
+                            <div class="flex shrink-0 justify-end sm:w-44">
+                                <x-status-bayar :t="$t"/>
                             </div>
-                            <x-status-bayar :t="$t"/>
                         </a>
                     </li>
                 @endforeach
@@ -101,7 +104,7 @@
         @endif
     </x-card>
 
-    <x-card title="Marketing Bulan Ini">
+    <x-card :title="$tahunLalu ? 'Marketing ' . $tahun : 'Marketing Bulan Ini'">
         <x-slot:actions><a href="{{ route('lead.rekap', ['mode' => 'bulanan']) }}" class="tautan text-sm">Rekap</a></x-slot:actions>
         <div class="grid grid-cols-3 gap-2 text-center">
             @foreach (['lead' => 'Lead', 'prospek' => 'Prospek', 'closing' => 'Closing'] as $k => $l)
@@ -111,7 +114,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="mt-5 mb-1.5 text-xs font-medium text-slate-500">Agen teratas</p>
+        <p class="mt-5 mb-1.5 text-xs font-medium text-slate-500">Agen teratas (sepanjang waktu)</p>
         <ul class="space-y-0.5">
             @forelse ($agenTop as $i => $a)
                 <li>
@@ -135,15 +138,10 @@
 
 <div class="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
     <x-card :title="'Arus Kas ' . $tahun" class="xl:col-span-2">
-        <x-slot:actions>
-            <form method="GET" action="{{ route('dashboard') }}" class="w-28">
-                <x-select name="tahun" :options="$tahunOpsi->mapWithKeys(fn ($y) => [$y => $y . ''])" :value="$tahun" x-on:change="$el.closest('form').submit()" aria-label="Filter tahun arus kas"/>
-            </form>
-        </x-slot:actions>
         <div class="h-64"><canvas id="grafik-kas" role="img" aria-label="Grafik arus kas per bulan"></canvas></div>
     </x-card>
 
-    <x-card title="Keuangan">
+    <x-card title="Keuangan" :subtitle="$tahunLalu ? 'RAB s.d. ' . $tahun . ', lainnya posisi saat ini' : null">
         <x-slot:actions><a href="{{ route('cashflow.index') }}" class="tautan text-sm">Detail</a></x-slot:actions>
         <div class="space-y-4 text-sm">
             <div>

@@ -83,11 +83,13 @@
         /* Garis tulis bebas */
         .garis-tulis { border-bottom: 1px solid #000; height: 20pt; }
 
-        @media (max-width: 860px) { .paper { width: 100% !important; min-height: 0 !important; margin: 0; padding: 16px; box-shadow: none; } }
+        /* Layar HP: lembar tetap seukuran kertas, lalu diperkecil oleh skrip di bawah agar pas selebar layar */
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         @media print {
             @page { size: {{ $kertas === 'a4' ? 'A4' : 'letter' }}; margin: 0; }
             body { background: #fff; }
             .no-print { display: none !important; }
+            .paper { zoom: 1 !important; }
             .paper { margin: 0; box-shadow: none; min-height: 0 !important; page-break-after: always; }
             .paper:last-child { page-break-after: auto; }
         }
@@ -127,5 +129,19 @@
         @include('formulir.halaman.' . $view)
     </div>
 @endforeach
+@unless ($pdf)
+<script>
+    // Perkecil tiap lembar supaya pas selebar layar (susunan sama persis dengan kertas asli)
+    function paskanKertas() {
+        var ruang = document.documentElement.clientWidth - 12;
+        document.querySelectorAll('.paper').forEach(function (kertas) {
+            kertas.style.zoom = 1;
+            kertas.style.zoom = Math.min(1, ruang / kertas.offsetWidth);
+        });
+    }
+    paskanKertas();
+    window.addEventListener('resize', paskanKertas);
+</script>
+@endunless
 </body>
 </html>
