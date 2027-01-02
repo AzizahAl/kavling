@@ -125,7 +125,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan/arsip', [LaporanController::class, 'arsip'])->name('laporan.arsip');
         Route::get('/laporan/arsip/{laporan}', [LaporanController::class, 'show'])->name('laporan.arsip.show');
         Route::get('/laporan/arsip/{laporan}/pdf', [LaporanController::class, 'pdf'])->name('laporan.arsip.pdf');
-        Route::delete('/laporan/arsip/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.arsip.destroy');
+        Route::delete('/laporan/arsip/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.arsip.destroy');    
 
     });
 });

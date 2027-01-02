@@ -68,17 +68,23 @@ class TransaksiPenjualanController extends Controller
         ]);
     }
 
-    public function create(Request $request, HargaService $harga)
+    public function create(Request $request, HargaService $harga, AngsuranService $angsuran)
     {
         return view('transaksi-penjualan.form', $this->dataForm($harga) + [
             'transaksi' => null,
             'pilihKavling' => $request->integer('kavling') ?: null,
             'pilihKonsumen' => $request->filled('konsumen') ? Konsumen::find($request->konsumen) : null,
+            'transaksiKonsumen' => $this->transaksiKonsumen($angsuran),
         ]);
     }
 
     public function store(Request $request)
     {
+        // Konsumen yang sudah punya transaksi berjalan: hanya mencatat pembayaran, tidak membuat transaksi baru
+        if ($request->filled('transaksi_id')) {
+            return $this->bayarTransaksiLama($request);
+        }
+
         $baru = $request->input('konsumen_mode') === 'baru';
 
         $aturan = $this->aturan() + [
@@ -189,6 +195,93 @@ class TransaksiPenjualanController extends Controller
     }
 
     // ------------------------------------------------------------------
+
+    private function bayarTransaksiLama(Request $request)
+    {
+        $data = $request->validate([
+            'transaksi_id'   => ['required', 'exists:transaksi_penjualans,id'],
+            'konsumen_id'    => ['required', 'exists:konsumens,id'],
+            'bayar_tanggal'  => ['required', 'date', 'before_or_equal:today'],
+            'bayar_jenis'    => ['required', Rule::in(array_keys(Pembayaran::JENIS))],
+            'bayar_nominal'  => ['required', 'numeric', 'min:1'],
+            'bayar_metode'   => ['required', Rule::in(array_keys(Pembayaran::METODE_KONSUMEN))],
+            'bayar_nama_penyetor'     => ['nullable', 'string', 'max:100'],
+            'bayar_bank_penyetor'     => ['nullable', Rule::in(\App\Support\Bank::DAFTAR)],
+            'bayar_rekening_penyetor' => ['nullable', 'string', 'max:40'],
+            'bayar_no_bukti' => ['nullable', 'string', 'max:100'],
+            'catatan'        => ['nullable', 'string', 'max:500'],
+        ], [], [
+            'bayar_tanggal' => 'tanggal bayar', 'bayar_jenis' => 'jenis', 'bayar_nominal' => 'nominal', 'bayar_metode' => 'metode',
+        ]);
+
+        $t = TransaksiPenjualan::where('konsumen_id', $data['konsumen_id'])->findOrFail($data['transaksi_id']);
+        $this->pastikanMilik($t->agen_id);
+
+        // Pembayaran tunai tidak menyimpan data penyetor (sama dengan halaman detail transaksi)
+        $tunai = $data['bayar_metode'] === 'tunai';
+
+        $p = $this->svc->catatPembayaran($t, [
+            'tanggal'  => $data['bayar_tanggal'],
+            'jenis'    => $data['bayar_jenis'],
+            'nominal'  => $data['bayar_nominal'],
+            'metode'   => $data['bayar_metode'],
+            'nama_penyetor'     => $tunai ? null : ($data['bayar_nama_penyetor'] ?? null),
+            'bank_penyetor'     => $tunai ? null : ($data['bayar_bank_penyetor'] ?? null),
+            'rekening_penyetor' => $tunai ? null : ($data['bayar_rekening_penyetor'] ?? null),
+            'no_bukti'          => $tunai ? null : ($data['bayar_no_bukti'] ?? null),
+            'catatan'  => $data['catatan'] ?? null,
+        ], auth()->id(), 'bayar_');
+
+        return redirect()->route('transaksi-penjualan.show', $t)
+            ->with('success', "Pembayaran {$p->label_jenis} " . rupiah($p->nominal) . " tercatat ({$p->kode}) dan masuk ke Kas Proyek.");
+    }
+
+    /** Transaksi yang masih bisa dibayar (belum lunas / batal), dikelompokkan per konsumen. */
+    private function transaksiKonsumen(AngsuranService $angsuran)
+    {
+        return TransaksiPenjualan::with(['kavling', 'agen', 'pembayarans', 'jadwalAngsurans'])
+            ->whereNotIn('status', ['batal', 'lunas'])
+            ->when($this->agenLogin(), fn ($q, $id) => $q->where('agen_id', $id))
+            ->orderBy('tanggal')->orderBy('id')->get()
+            ->map(function (TransaksiPenjualan $t) use ($angsuran) {
+                $sisa = $t->sisa();
+                $saran = [
+                    'reservasi' => max(0, (float) $t->biaya_reservasi - $t->terbayarJenis('reservasi')),
+                    'booking'   => max(0, (float) $t->biaya_booking - $t->terbayarJenis('booking')),
+                    'dp'        => max(0, min((float) $t->nominal_dp - $t->terbayarJenis('dp'), $sisa)),
+                    'angsuran'  => (float) ($angsuran->ringkasan($t)['berikutnya']->sisa ?? 0),
+                    'pelunasan' => $sisa,
+                ];
+
+                // Saran jenis: lanjut dari tahap terjauh yang sudah dibayar (tahap yang dilewati tidak disarankan lagi)
+                $tahap = ['reservasi', 'booking', 'dp'];
+                if ($t->terbayarJenis('angsuran') + $t->terbayarJenis('pelunasan') > 0) {
+                    $sisaTahap = [];
+                } else {
+                    $mulai = 0;
+                    foreach ($tahap as $i => $j) {
+                        if ($t->terbayarJenis($j) > 0) $mulai = $i;
+                    }
+                    $sisaTahap = array_slice($tahap, $mulai);
+                }
+                $jenisAwal = collect($sisaTahap)->first(fn ($j) => $saran[$j] > 0)
+                    ?? ($t->isAngsuran() ? 'angsuran' : 'pelunasan');
+
+                return [
+                    'id' => $t->id, 'konsumen_id' => $t->konsumen_id, 'kode' => $t->kode_transaksi,
+                    'status' => $t->label_status, 'jenis' => $t->jenis_pembayaran, 'tenor' => $t->tenor,
+                    'dp' => (float) $t->nominal_dp, 'tanggal' => $t->tanggal->toDateString(),
+                    'agen' => $t->agen?->nama_agen ?? 'Tanpa agen',
+                    'terbayar' => $t->pokokTerbayar(), 'sisa' => $sisa, 'saran' => $saran,
+                    'jenisAwal' => $jenisAwal,
+                    'kavling' => [
+                        'id' => $t->kavling_id, 'kode' => $t->kavling->kode_kavling, 'tipe' => $t->kavling->tipe,
+                        'luas' => (float) $t->luas, 'harga_m2' => (float) $t->harga_per_m2, 'harga' => (float) $t->nilai_jual,
+                    ],
+                ];
+            })
+            ->groupBy('konsumen_id');
+    }
 
     private function aturan(): array
     {

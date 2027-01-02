@@ -21,6 +21,7 @@
     $iPie = 'M12 3a9 9 0 1 0 9 9h-9z M15 3.500a9 9 0 0 1 5.500 5.500H15z';
     $iGrid = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z';
     $iMedali = 'M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 14l-1 7 4-2 4 2-1-7';
+    $iKas = 'M4 6h16v13H4zM4 10h16M16 14h1';
     $iLaporan = 'M4 4h16v16H4zM8 16v-4M12 16V8M16 16v-6';
 
     $r = $l['ringkasan'];
@@ -30,12 +31,15 @@
         ['Total Pembayaran Diterima', rupiah($r['pembayaran']), 'Periode: ' . $judulPeriode, $iNaik, true],
         ['Posisi Piutang Akhir Periode', rupiah($r['piutang']), 'Per ' . tanggal($akhir, 'j M Y'), $iKalender, false],
     ];
+    // Urutan tab = urutan bagian laporan
     $tab = [
-        ['penjualan', 'Laporan Penjualan', $iNaik],
-        ['piutang', 'Pembayaran & Piutang', $iBank],
-        ['kas', 'Keuangan Proyek', $iPie],
-        ['kavling', 'Ketersediaan Kavling', $iGrid],
-        ['agen', 'Kinerja Agen', $iMedali],
+        ['penjualan', 'Laporan Penjualan Kavling', $iNaik],
+        ['kavling', 'Laporan Data Kavling', $iGrid],
+        ['agen', 'Laporan Agen & Marketing', $iMedali],
+        ['piutang', 'Laporan Angsuran & Piutang', $iBank],
+        ['kas', 'Laporan Kas Proyek', $iKas],
+        ['rab', 'Laporan RAB & Realisasi', $iLaporan],
+        ['alokasi', 'Laporan Alokasi Cashflow', $iPie],
     ];
     $jual = $l['penjualan'];
     $unitKavling = $l['kavling'];
@@ -86,9 +90,14 @@
     .lap-ringkasan span.hijau { color: #00701c; }
     @media (min-width: 1024px) { .lap-ringkasan { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
-    .lap-tab { display: flex; gap: 22px; overflow-x: auto; padding: 0 14px; border-bottom: 0; border-radius: 8px 8px 0 0; }
-    .lap-tab a { display: flex; align-items: center; gap: 6px; padding: 12px 0 10px; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 13px; font-weight: 600; color: #4a5165; }
-    .lap-tab a.aktif { color: #131b2e; border-bottom-color: #131b2e; }
+    .lap-tab { display: flex; flex-wrap: nowrap; gap: 22px; overflow-x: auto; overflow-y: hidden; min-width: 0; max-width: 100%; contain: inline-size; scrollbar-width: thin; padding: 0 14px; border-bottom: 0; border-radius: 8px 8px 0 0; }
+    .lap-tab a { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 12px 0 10px; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 13px; font-weight: 600; color: #4a5165; }
+    .lap-tab a { transition: color .2s, transform .15s; }
+    .lap-tab a:hover { color: #131b2e; }
+    .lap-tab a:active { transform: scale(.95); }
+    .lap-tab a::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: #131b2e; transform: scaleX(0); transition: transform .3s ease; }
+    .lap-tab a.aktif { color: #131b2e; }
+    .lap-tab a.aktif::after { transform: scaleX(1); }
     .lap-isi { padding: 20px 16px; border-radius: 0 0 8px 8px; }
     .lap-bagian { margin-top: 24px; padding: 18px; scroll-margin-top: 80px; }
     .lap-bagian.pertama { margin-top: 0; padding: 0; border: 0; }
@@ -141,7 +150,29 @@
     .lap-persen { display: flex; align-items: center; gap: 10px; }
     .lap-persen .lap-garis { width: 90px; }
 
+    /* Animasi saat bagian laporan dibuka */
+    @keyframes lap-naik { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    @keyframes lap-pudar { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes lap-tumbuh { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    @keyframes lap-isi-garis { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    .lap-muncul > * { animation: lap-naik .55s ease both; animation-delay: .15s; }
+    .lap-muncul > :nth-child(2) { animation-delay: .22s; }
+    .lap-muncul > :nth-child(3) { animation-delay: .3s; }
+    .lap-muncul > :nth-child(4) { animation-delay: .4s; }
+    .lap-muncul > :nth-child(5) { animation-delay: .5s; }
+    .lap-muncul > :nth-child(n+6) { animation-delay: .6s; }
+    .lap-muncul .lap-grafik i { transform-origin: bottom; animation: lap-tumbuh .8s ease .5s both; }
+    .lap-muncul .lap-garis i, .lap-muncul .lap-sebar i { transform-origin: left; animation: lap-isi-garis .8s ease .5s both; }
+    .lap-muncul tbody tr { animation: lap-pudar .4s ease both; animation-delay: .75s; }
+    .lap-muncul tbody tr:nth-child(1) { animation-delay: .45s; }
+    .lap-muncul tbody tr:nth-child(2) { animation-delay: .51s; }
+    .lap-muncul tbody tr:nth-child(3) { animation-delay: .57s; }
+    .lap-muncul tbody tr:nth-child(4) { animation-delay: .63s; }
+    .lap-muncul tbody tr:nth-child(5) { animation-delay: .69s; }
+    @media (prefers-reduced-motion: reduce) { .lap * { animation: none !important; transition: none !important; } }
+
     @media print {
+        .lap * { animation: none !important; }
         aside, header, nav, .no-print { display: none !important; }
         body, main { background: #fff !important; margin: 0 !important; padding: 0 !important; }
         .lap * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -151,7 +182,18 @@
 @endpush
 
 @section('content')
-<div class="lap" x-data="{ tab: 'penjualan' }">
+<div class="lap" x-data="{
+    tab: 'penjualan',
+    buka(id) {
+        this.tab = id;
+        const bagian = document.getElementById('lap-' + id);
+        const diam = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        bagian.classList.remove('lap-muncul');
+        void bagian.offsetWidth; // supaya animasi bisa diulang
+        bagian.scrollIntoView({ behavior: diam ? 'auto' : 'smooth', block: 'start' });
+        bagian.classList.add('lap-muncul');
+    }
+}">
 
     <div class="lap-atas">
         <div>
@@ -201,9 +243,9 @@
         </div>
     </form>
 
-    {{-- Tombol Buat Laporan: simpan periode yang tampil ke Arsip Laporan --}}
+    {{-- Tombol Buat Laporan: simpan periode yang tampil ke Arsip, lalu unduh PDF-nya --}}
     <form method="POST" action="{{ route('laporan.generate') }}" id="lap-arsip"
-          data-confirm="Laporan {{ $judulPeriode }} akan disimpan ke Arsip Laporan."
+          data-confirm="Laporan {{ $judulPeriode }} akan disimpan ke Arsip Laporan dan PDF-nya diunduh."
           data-confirm-title="Buat laporan?" data-confirm-ok="Buat Laporan">
         @csrf
         <input type="hidden" name="jenis" value="{{ $jenis }}">
@@ -224,13 +266,13 @@
 
     <div class="lap-kotak lap-tab no-print">
         @foreach ($tab as [$id, $teks, $d])
-            <a href="#lap-{{ $id }}" x-on:click="tab = '{{ $id }}'" :class="tab === '{{ $id }}' && 'aktif'">{!! $ikon($d) !!} {{ $teks }}</a>
+            <a href="#lap-{{ $id }}" x-on:click.prevent="buka('{{ $id }}')" :class="tab === '{{ $id }}' && 'aktif'">{!! $ikon($d) !!} {{ $teks }}</a>
         @endforeach
     </div>
 
     <div class="lap-kotak lap-isi">
         {{-- 1. Penjualan --}}
-        <section id="lap-penjualan" class="lap-bagian pertama">
+        <section id="lap-penjualan" class="lap-bagian pertama lap-muncul">
             <h2>1. Laporan Penjualan Kavling</h2>
             <p class="lap-sub">Rekapitulasi transaksi penjualan unit kavling periode {{ $judulPeriode }}</p>
             <div class="lap-angka">
@@ -379,7 +421,7 @@
         </section>
 
         {{-- 6. RAB --}}
-        <section class="lap-kotak lap-bagian">
+        <section id="lap-rab" class="lap-kotak lap-bagian">
             <h2>6. Laporan RAB &amp; Realisasi</h2>
             <p class="lap-sub">Perbandingan rencana anggaran biaya terhadap realisasi pengeluaran</p>
             <div class="lap-angka">
@@ -402,7 +444,7 @@
         </section>
 
         {{-- 7. Alokasi cashflow --}}
-        <section class="lap-kotak lap-bagian">
+        <section id="lap-alokasi" class="lap-kotak lap-bagian">
             <h2>7. Laporan Alokasi Cashflow</h2>
             <p class="lap-sub">Realisasi distribusi dana masuk berdasarkan pos alokasi proyek</p>
             <div class="lap-angka">

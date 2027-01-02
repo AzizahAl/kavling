@@ -14,6 +14,10 @@
         'tanggal'   => old('tanggal', $transaksi?->tanggal?->toDateString() ?? now()->toDateString()),
         'bayarJenis' => old('bayar_jenis', 'reservasi'),
         'bayar'     => (float) old('bayar_nominal', 0),
+        'trxId'     => (int) old('transaksi_id') ?: null,
+        'tanggalBayar' => old('bayar_tanggal', now()->toDateString()),
+        // Gagal validasi pada transaksi baru milik konsumen lama: tetap di mode transaksi baru
+        'beliBaru'  => old('konsumen_mode') !== null && ! old('transaksi_id'),
     ];
     if (old('konsumen_id') && ! $awal['konsumen'] && ($k = \App\Models\Konsumen::find(old('konsumen_id')))) {
         $awal['konsumen'] = $k->only(['id', 'id_konsumen', 'nama_lengkap', 'nik', 'no_hp']);
@@ -25,6 +29,10 @@
     $opsiKavling = $ubah ? [] : $kavlings->filter(fn ($k) => $k['harga'])->mapWithKeys(fn ($k) => [$k['id'] => "{$k['kode']} · {$k['tipe']} · " . angka($k['luas']) . ' m² · ' . rupiah($k['harga'])]);
     $belumLuas = $ubah ? collect() : $kavlings->reject(fn ($k) => $k['harga'])->pluck('kode');
     $jenisBayar = collect(\App\Models\Pembayaran::JENIS)->map(fn ($l, $v) => ['v' => $v, 'l' => $l])->values();
+    // Judul & keterangan kartu pembayaran berubah mengikuti pilihan konsumen
+    $judulBayar = new \Illuminate\Support\HtmlString('<span x-text="trx ? \'Pembayaran\' : \'Pembayaran Awal\'">Pembayaran Awal</span>');
+    $ketBayar = new \Illuminate\Support\HtmlString('<span x-text="trx ? trx.kode + \' · \' + trx.status : \'Opsional\'">Opsional</span>');
+    $hintNominal = new \Illuminate\Support\HtmlString('<span x-text="trx ? \'Terisi sesuai tagihan, boleh diubah\' : \'Kosongkan bila belum ada uang masuk\'">Kosongkan bila belum ada uang masuk</span>');
 @endphp
 
 @section('content')
@@ -34,10 +42,14 @@
                :breadcrumbs="['Transaksi Penjualan' => route('transaksi-penjualan.index'), ($ubah ? 'Ubah' : 'Baru') => null]"/>
 
 <form method="POST" action="{{ $ubah ? route('transaksi-penjualan.update', $transaksi) : route('transaksi-penjualan.store') }}"
-      x-data="transaksiForm(@js($awal), @js($kavlingList), @js($aturan), @js($jenisBayar))"
+      x-data="transaksiForm(@js($awal), @js($kavlingList), @js($aturan), @js($jenisBayar), @js($transaksiKonsumen ?? []))"
       x-on:money-changed="uangBerubah($event.detail)">
     @csrf
-    @if ($ubah) @method('PUT') @endif
+    @if ($ubah)
+        @method('PUT')
+    @else
+        <input type="hidden" name="transaksi_id" :value="trx?.id">
+    @endif
 
     <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div class="min-w-0 space-y-5">
@@ -84,6 +96,21 @@
                 </div>
 
                 @unless ($ubah)
+                    <div x-show="daftarTrx.length" x-cloak class="mt-3 space-y-2">
+                        <p class="text-xs text-slate-500" x-text="beliBaru ? 'Membuat transaksi baru untuk konsumen ini.' : (daftarTrx.length > 1 ? 'Pilih transaksi yang mau dibayar:' : 'Konsumen ini sudah punya transaksi berjalan.')"></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <template x-for="t in daftarTrx" :key="t.id">
+                                <button type="button" x-show="daftarTrx.length > 1 || beliBaru" class="rounded-kontrol border px-3 py-1.5 text-sm"
+                                        :class="trx?.id === t.id ? 'border-brand-500 bg-brand-50 font-medium text-brand-800' : 'border-slate-300 bg-white text-slate-700'"
+                                        x-on:click="pilihTrx(t.id)" x-text="t.kode + ' · Kavling ' + t.kavling.kode"></button>
+                            </template>
+                            <button type="button" x-show="!beliBaru" class="tautan text-sm" x-on:click="beliKavlingLain()">Beli kavling lain</button>
+                        </div>
+                    </div>
+                @endunless
+                @error('transaksi')<p class="form-error"><x-icon name="alert" class="mt-px size-3.5"/>{{ $message }}</p>@enderror
+
+                @unless ($ubah)
                     <div x-show="mode === 'baru'" x-cloak>
                         @include('konsumen._fields', ['p' => 'konsumen_', 'ringkas' => true])
                     </div>
@@ -95,6 +122,12 @@
                 @if ($ubah)
                     <input type="hidden" name="kavling_id" value="{{ $transaksi->kavling_id }}">
                 @else
+                    <div x-show="trx" x-cloak>
+                        <label class="form-label">Kavling terdaftar</label>
+                        <input type="text" class="form-input cursor-not-allowed bg-slate-100 text-slate-600" disabled
+                               :value="trx ? trx.kavling.kode + ' · ' + trx.kavling.tipe + ' · ' + angka(trx.kavling.luas) + ' m²' : ''">
+                    </div>
+                    <fieldset class="min-w-0" x-show="!trx" x-bind:disabled="!!trx">
                     <x-field label="Kavling tersedia" name="kavling_id" required
                              :hint="$belumLuas->isNotEmpty() ? $belumLuas->implode(', ') . ' belum bisa dipilih (luas belum final).' : null">
                         <x-select name="kavling_id" :options="$opsiKavling" placeholder="Pilih kavling" x-model="kavlingId" x-on:change="kavlingBerubah()" :cari="true"/>
@@ -102,18 +135,32 @@
                     @if ($kavlings->isEmpty())
                         <p class="form-hint text-amber-700">Tidak ada kavling tersedia.</p>
                     @endif
+                    </fieldset>
                 @endif
 
                 <dl x-show="kavling" x-cloak class="mt-4 grid grid-cols-2 gap-3 rounded-kontrol bg-slate-50 p-4 text-sm sm:grid-cols-4">
                     <div><dt class="text-xs text-slate-500">Kavling</dt><dd class="font-semibold" x-text="kavling?.kode"></dd></div>
                     <div><dt class="text-xs text-slate-500">Luas</dt><dd class="font-semibold tabular-nums" x-text="angka(kavling?.luas) + ' m²'"></dd></div>
-                    <div><dt class="text-xs text-slate-500">Harga/m² {{ $ubah ? '(terkunci)' : '· ' . $tahapAktif?->nama_tahap }}</dt><dd class="font-semibold tabular-nums" x-text="rupiah(kavling?.harga_m2)"></dd></div>
+                    <div><dt class="text-xs text-slate-500">Harga/m² <span x-text="trx ? '(terkunci)' : @js($ubah ? '(terkunci)' : '· ' . $tahapAktif?->nama_tahap)"></span></dt><dd class="font-semibold tabular-nums" x-text="rupiah(kavling?.harga_m2)"></dd></div>
                     <div><dt class="text-xs text-slate-500">Harga Jual</dt><dd class="font-semibold text-brand-700 tabular-nums" x-text="rupiah(harga)"></dd></div>
                 </dl>
             </x-card>
 
             {{-- 3. Skema pembayaran --}}
             <x-card title="Skema Pembayaran">
+                {{-- Transaksi terdaftar: skema hanya ditampilkan, tidak bisa diklik --}}
+                @unless ($ubah)
+                    <div x-show="trx" x-cloak class="grid gap-4 sm:grid-cols-2">
+                        <template x-for="f in skemaTerkunci" :key="f[0]">
+                            <div>
+                                <label class="form-label" x-text="f[0]"></label>
+                                <input type="text" class="form-input cursor-not-allowed bg-slate-100 text-slate-600" disabled :value="f[1]">
+                            </div>
+                        </template>
+                    </div>
+                @endunless
+
+                <fieldset class="min-w-0" x-show="!trx" x-bind:disabled="!!trx">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <x-field label="Tanggal Transaksi" name="tanggal" required>
                         <x-input type="date" name="tanggal" x-model="tanggal" :max="now()->toDateString()"/>
@@ -162,16 +209,22 @@
                     </x-field>
                 </div>
                 <p class="mt-3 text-xs text-slate-500">Reservasi {{ rupiah($aturan['biaya_reservasi']) }} & booking {{ rupiah($aturan['biaya_booking']) }} di luar harga kavling.</p>
+                </fieldset>
             </x-card>
 
             {{-- 4. Pembayaran awal --}}
             @unless ($ubah)
-                <x-card title="Pembayaran Awal" subtitle="Opsional">
+                <x-card :title="$judulBayar" :subtitle="$ketBayar">
                     <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="sm:col-span-2" x-show="trx" x-cloak>
+                            <x-field label="Tanggal Bayar" name="bayar_tanggal" required>
+                                <x-input type="date" name="bayar_tanggal" x-model="tanggalBayar" x-bind:disabled="!trx" :max="now()->toDateString()"/>
+                            </x-field>
+                        </div>
                         <x-field label="Jenis" name="bayar_jenis">
-                            <x-select name="bayar_jenis" data-opsi-expr="opsiBayar" x-model="bayarJenis" x-on:change="saranBayar()"/>
+                            <x-select name="bayar_jenis" data-opsi-expr="opsiBayar" x-model="bayarJenis" x-on:change="jenisDiubah()"/>
                         </x-field>
-                        <x-field label="Nominal" name="bayar_nominal" hint="Kosongkan bila belum ada uang masuk">
+                        <x-field label="Nominal" name="bayar_nominal" :hint="$hintNominal">
                             <x-money name="bayar_nominal" :value="$awal['bayar'] ?: null"/>
                         </x-field>
                         <x-field label="Metode" name="bayar_metode">
@@ -204,7 +257,14 @@
         {{-- Ringkasan --}}
         <aside class="lg:sticky lg:top-24">
             <x-card title="Ringkasan">
-                <dl class="space-y-2.5 text-sm">
+                <dl x-show="trx" x-cloak class="space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Transaksi</dt><dd class="font-semibold" x-text="trx?.kode"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Harga kavling</dt><dd class="font-semibold tabular-nums" x-text="rupiah(harga)"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Sudah dibayar</dt><dd class="tabular-nums" x-text="rupiah(trx?.terbayar || 0)"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Sisa harga</dt><dd class="tabular-nums" x-text="rupiah(trx?.sisa || 0)"></dd></div>
+                    <div class="flex justify-between gap-3 rounded-kontrol bg-brand-50 px-3 py-2"><dt class="font-medium text-brand-800">Bayar sekarang</dt><dd class="font-semibold text-brand-800 tabular-nums" x-text="rupiah(bayar)"></dd></div>
+                </dl>
+                <dl x-show="!trx" class="space-y-2.5 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">Harga kavling</dt><dd class="font-semibold tabular-nums" x-text="rupiah(harga)"></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">DP</dt><dd class="tabular-nums" x-text="rupiah(dp)"></dd></div>
                     <template x-if="jenis === 'angsuran'">
@@ -218,7 +278,7 @@
                     </template>
                 </dl>
                 <div class="mt-5 flex flex-col gap-2">
-                    <button type="submit" class="btn btn-primary w-full" :disabled="!kavling || !!errors.dp"><x-icon name="check" class="size-4"/> {{ $ubah ? 'Simpan' : 'Simpan Transaksi' }}</button>
+                    <button type="submit" class="btn btn-primary w-full" :disabled="trx ? !bayar : (perluPilih || !kavling || !!errors.dp)"><x-icon name="check" class="size-4"/> <span x-text="trx ? 'Simpan Pembayaran' : '{{ $ubah ? 'Simpan' : 'Simpan Transaksi' }}'">{{ $ubah ? 'Simpan' : 'Simpan Transaksi' }}</span></button>
                     <x-button variant="secondary" class="w-full" :href="$ubah ? route('transaksi-penjualan.show', $transaksi) : route('transaksi-penjualan.index')">Batal</x-button>
                 </div>
             </x-card>
@@ -229,16 +289,27 @@
 
 @push('scripts')
 <script>
-    function transaksiForm(awal, kavlings, aturan, jenisBayar) {
+    function transaksiForm(awal, kavlings, aturan, jenisBayar, transaksiKonsumen) {
         return {
-            ...awal, kavlings, aturan, jenisBayar, q: '', hasil: [], sudahCari: false,
-            get kavling() { return this.kavlings.find(k => k.id === Number(this.kavlingId)) || null },
+            ...awal, jenisTerisi: awal.bayarJenis, kavlings, aturan, jenisBayar, transaksiKonsumen, q: '', hasil: [], sudahCari: false,
+            get daftarTrx() { return this.mode === 'lama' && this.konsumen ? (this.transaksiKonsumen[this.konsumen.id] || []) : [] },
+            get trx() { return this.beliBaru ? null : (this.daftarTrx.find(t => t.id === this.trxId) || null) },
+            get perluPilih() { return !this.beliBaru && !this.trx && this.daftarTrx.length > 1 },
+            get skemaTerkunci() {
+                const t = this.trx;
+                if (!t) return [];
+                const tgl = new Date(t.tanggal + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+                const baris = [['Tanggal Transaksi', tgl], ['Agen', t.agen], ['Metode Pembayaran', t.jenis === 'cash' ? 'Cash' : 'Angsuran'], ['DP', this.rupiah(t.dp)]];
+                if (t.jenis === 'angsuran') baris.push(['Tenor', t.tenor + ' bulan']);
+                return baris;
+            },
+            get kavling() { return this.trx ? this.trx.kavling : (this.kavlings.find(k => k.id === Number(this.kavlingId)) || null) },
             get harga() { return this.kavling?.harga || 0 },
             get pokok() { return Math.max(0, this.harga - this.dp) },
             get cicilan() { return this.tenor > 0 ? Math.floor(this.pokok / this.tenor) : 0 },
             get cicilanAkhir() { return this.pokok - this.cicilan * (this.tenor - 1) },
             get persenDp() { return this.harga ? (this.dp / this.harga * 100).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%' : '0%' },
-            get opsiBayar() { return this.jenisBayar.filter(o => o.v !== 'angsuran' || this.jenis === 'angsuran') },
+            get opsiBayar() { return this.jenisBayar.filter(o => o.v !== 'angsuran' || (this.trx ? this.trx.jenis : this.jenis) === 'angsuran') },
             get jatuhTempoPertama() {
                 if (!this.tanggal) return '—';
                 const d = new Date(this.tanggal + 'T00:00:00'), hari = d.getDate();
@@ -253,7 +324,33 @@
                 if (this.harga && this.jenis === 'angsuran' && this.dp >= this.harga) return { dp: 'DP sama dengan harga jual. Pilih Cash.' };
                 return {};
             },
-            init() { if (this.kavling && !this.dpDisentuh) this.isiDpAnjuran() },
+            init() {
+                const kembaliDariError = this.trxId !== null;
+                if (this.daftarTrx.length === 1) this.trxId = this.daftarTrx[0].id;
+                if (this.kavling && !this.trx && !this.dpDisentuh) this.isiDpAnjuran();
+                // Isian lama (gagal validasi) dipertahankan
+                if (this.trx && !kembaliDariError) this.$nextTick(() => this.isiTagihan());
+                this.$watch('konsumen', () => this.gantiKonsumen());
+                this.$watch('mode', () => this.gantiKonsumen());
+            },
+            gantiKonsumen() {
+                const tadinyaBayar = this.trxId !== null;
+                this.beliBaru = false;
+                this.trxId = this.daftarTrx.length === 1 ? this.daftarTrx[0].id : null;
+                if (this.trx) this.isiTagihan();
+                else if (tadinyaBayar) this.kosongkanBayar();
+            },
+            pilihTrx(id) { this.beliBaru = false; this.trxId = id; this.isiTagihan() },
+            beliKavlingLain() { this.beliBaru = true; this.trxId = null; this.kosongkanBayar() },
+            isiTagihan() {
+                this.bayarJenis = this.trx.jenisAwal;
+                // Pilihan jenis ikut berubah (cash tanpa angsuran), jadi diisi ulang setelah opsinya tampil
+                this.$nextTick(() => { if (this.trx) { this.bayarJenis = this.trx.jenisAwal; this.saranBayar() } });
+            },
+            kosongkanBayar() {
+                this.bayarJenis = this.jenisTerisi = 'reservasi'; this.bayar = 0;
+                this.$dispatch('set-money', { name: 'bayar_nominal', value: '' });
+            },
             setDp(v) { this.dp = v; this.dpDisentuh = true; this.$dispatch('set-money', { name: 'nominal_dp', value: v }) },
             isiDpAnjuran() { this.setDp(Math.round(this.harga * this.aturan.dp_anjuran / 100)) },
             kavlingBerubah() { if (!this.dpDisentuh || this.dp === 0) this.isiDpAnjuran(); this.dpDisentuh = false },
@@ -261,8 +358,12 @@
                 if (name === 'nominal_dp') { this.dp = value; this.dpDisentuh = true }
                 if (name === 'bayar_nominal') this.bayar = value;
             },
+            // Dropdown juga memancarkan "change" saat jenis diganti oleh sistem; nominal hanya diisi bila pengguna yang memilih
+            jenisDiubah() { if (this.bayarJenis !== this.jenisTerisi) this.saranBayar() },
             saranBayar() {
-                const saran = { reservasi: this.aturan.biaya_reservasi, booking: this.aturan.biaya_booking, dp: this.dp, angsuran: this.cicilan, pelunasan: this.pokok };
+                this.jenisTerisi = this.bayarJenis;
+                const saran = this.trx ? this.trx.saran : { reservasi: this.aturan.biaya_reservasi, booking: this.aturan.biaya_booking, dp: this.dp, angsuran: this.cicilan, pelunasan: this.pokok };
+                this.bayar = Number(saran[this.bayarJenis]) || 0;
                 this.$dispatch('set-money', { name: 'bayar_nominal', value: saran[this.bayarJenis] || '' });
             },
             async cari() {
